@@ -16,3 +16,10 @@ class Estoque(models.Model):
 
     def __str__(self):
         return f"{self.nome} - {self.quantidade} {self.unidade}"
+
+
+class EstoqueLog(models.Model):
+    data = models.DateField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Estoque verificado em {self.data}"

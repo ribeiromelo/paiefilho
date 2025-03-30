@@ -11,150 +11,314 @@ const Compras = () => {
     const [paginaAtual, setPaginaAtual] = useState(1);
     const registrosPorPagina = 20;
 
-    // Carregar compras da API
+    // Função para renovar o token de acesso
+    const refreshAccessToken = async () => {
+        const refreshToken = localStorage.getItem("refresh_token");
+        if (!refreshToken) {
+            console.error("Sem refresh token, redirecionando para login.");
+            localStorage.removeItem("access_token");
+            localStorage.removeItem("refresh_token");
+            window.location.href = "/login";
+            return null;
+        }
+
+        try {
+            const res = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refresh: refreshToken }),
+            });
+
+            if (!res.ok) throw new Error("Erro ao renovar token");
+            const data = await res.json();
+            localStorage.setItem("access_token", data.access);
+            return data.access;
+        } catch (err) {
+            console.error("Erro ao tentar atualizar token:", err);
+            localStorage.removeItem("access_token");
+            localStorage.removeItem("refresh_token");
+            window.location.href = "/login";
+            return null;
+        }
+    };
+
+    // Carregar compras pendentes
+    const fetchCompras = async () => {
+        let accessToken = localStorage.getItem("access_token");
+        if (!accessToken) {
+            accessToken = await refreshAccessToken();
+            if (!accessToken) return;
+        }
+
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/compras/`, {
+                headers: {
+                    "Authorization": `Bearer ${accessToken}`,
+                },
+            });
+
+            if (res.status === 401) {
+                accessToken = await refreshAccessToken();
+                if (!accessToken) return;
+                return fetchCompras(); // Chama novamente com novo token
+            }
+
+            const data = await res.json();
+            setCompras(Array.isArray(data) ? data.filter(c => c.status === "pendente") : []);
+        } catch (err) {
+            console.error("Erro ao carregar compras:", err);
+        }
+    };
+
     useEffect(() => {
-        fetch(`${API_BASE_URL}/api/compras/`)
-            .then((res) => res.json())
-            .then((data) => setCompras(data))
-            .catch((err) => console.error("Erro ao carregar compras:", err));
+        fetchCompras();
     }, []);
 
-    const handleAddCompra = () => {
+    // Adicionar nova compra
+    const handleAddCompra = async () => {
         if (!fornecedor || !valor || !dataPagamento) {
-            alert("Preencha todos os campos!");
+            alert("Preencha todos os campos obrigatórios!");
             return;
         }
 
-        const novaCompra = {
-            fornecedor,
-            valor,
-            data_pagamento: dataPagamento,
-            metodo_pagamento: metodoPagamento,
-            status: "pendente",
-        };
+        let accessToken = localStorage.getItem("access_token");
+        if (!accessToken) {
+            accessToken = await refreshAccessToken();
+            if (!accessToken) return;
+        }
 
-        fetch(`${API_BASE_URL}/api/compras/`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(novaCompra),
-        })
-        .then((res) => res.json())
-        .then((data) => setCompras([...compras, data]))
-        .catch((err) => console.error("Erro ao adicionar compra:", err));
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/compras/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({
+                    fornecedor,
+                    valor: parseFloat(valor),
+                    data_pagamento: dataPagamento,
+                    metodo_pagamento: metodoPagamento,
+                    status: "pendente"
+                }),
+            });
 
-        setFornecedor("");
-        setValor("");
-        setDataPagamento("");
-        setMetodoPagamento("dinheiro");
+            const data = await res.json();
+            setCompras([data, ...compras]);
+            setFornecedor("");
+            setValor("");
+            setDataPagamento("");
+        } catch (err) {
+            console.error("Erro ao adicionar compra:", err);
+        }
     };
 
-    // Atualizar status da compra (pendente/pago)
-    const handleUpdateStatus = (id, novoStatus) => {
-        fetch(`${API_BASE_URL}/api/compras/${id}/`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status: novoStatus }),
-        })
-        .then((res) => res.json())
-        .then((data) => {
-            setCompras(
-                compras.map((compra) =>
-                    compra.id === id ? { ...compra, status: novoStatus } : compra
-                )
-            );
-        })
-        .catch((err) => console.error("Erro ao atualizar status:", err));
+    // Atualizar status da compra
+    const handleUpdateStatus = async (id) => {
+        let accessToken = localStorage.getItem("access_token");
+        if (!accessToken) {
+            accessToken = await refreshAccessToken();
+            if (!accessToken) return;
+        }
+
+        try {
+            await fetch(`${API_BASE_URL}/api/compras/${id}/`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({ status: "pago" }),
+            });
+            setCompras(compras.filter(c => c.id !== id));
+        } catch (err) {
+            console.error("Erro ao atualizar status:", err);
+        }
     };
 
     // Paginação
     const indiceInicial = (paginaAtual - 1) * registrosPorPagina;
-    const indiceFinal = indiceInicial + registrosPorPagina;
-    const comprasPaginadas = compras.slice(indiceInicial, indiceFinal);
+    const comprasPaginadas = compras.slice(indiceInicial, indiceInicial + registrosPorPagina);
     const totalPaginas = Math.ceil(compras.length / registrosPorPagina);
 
     return (
         <Layout>
-            <div className="flex flex-col items-center p-6">
-                <h1 className="text-3xl font-bold text-gray-800 mb-6">Registro de Compras</h1>
+            <div className="min-h-screen bg-gray-50 p-6">
+                <div className="max-w-7xl mx-auto">
+                    <h1 className="text-3xl font-bold text-gray-800 mb-8 text-center">Registro de Compras</h1>
 
-                {/* Formulário de Cadastro */}
-                <div className="bg-white p-6 rounded-lg shadow-md w-full max-w-lg">
-                    <h2 className="text-xl font-semibold mb-4">Nova Compra</h2>
-                    <input type="text" placeholder="Fornecedor" className="w-full p-2 border rounded mb-3" value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} />
-                    <input type="number" placeholder="Valor (R$)" className="w-full p-2 border rounded mb-3" value={valor} onChange={(e) => setValor(e.target.value)} />
-                    <input type="date" className="w-full p-2 border rounded mb-3" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Formulário de Cadastro */}
+                        <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+                            <div className="flex items-center mb-6">
+                                <div className="bg-blue-500 w-2 h-8 rounded-full mr-3"></div>
+                                <h2 className="text-xl font-semibold text-gray-700">Nova Compra</h2>
+                            </div>
+                            
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Fornecedor*</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Nome do fornecedor"
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                                        value={fornecedor}
+                                        onChange={(e) => setFornecedor(e.target.value)}
+                                        required
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Valor (R$)*</label>
+                                    <input
+                                        type="number"
+                                        placeholder="0.00"
+                                        step="0.01"
+                                        min="0"
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                                        value={valor}
+                                        onChange={(e) => setValor(e.target.value)}
+                                        required
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Data de Pagamento*</label>
+                                    <input
+                                        type="date"
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                                        value={dataPagamento}
+                                        onChange={(e) => setDataPagamento(e.target.value)}
+                                        required
+                                    />
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Método de Pagamento</label>
+                                    <select
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                                        value={metodoPagamento}
+                                        onChange={(e) => setMetodoPagamento(e.target.value)}
+                                    >
+                                        <option value="dinheiro">Dinheiro</option>
+                                        <option value="cheque">Cheque</option>
+                                        <option value="credito">Cartão de Crédito</option>
+                                    </select>
+                                </div>
+                                
+                                <button
+                                    onClick={handleAddCompra}
+                                    className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition duration-300 font-medium mt-2 shadow-md hover:shadow-lg"
+                                >
+                                    Adicionar Compra
+                                </button>
+                            </div>
+                        </div>
 
-                    {/* Novo campo para Método de Pagamento */}
-                    <label className="block text-gray-700">Método de Pagamento:</label>
-                    <select className="w-full p-2 border rounded mb-3" value={metodoPagamento} onChange={(e) => setMetodoPagamento(e.target.value)}>
-                        <option value="cheque">Cheque</option>
-                        <option value="dinheiro">Dinheiro</option>
-                        <option value="credito">Crédito</option>
-                    </select>
+                        {/* Tabela de Compras Pendentes */}
+                        <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+                            <div className="flex justify-between items-center mb-6">
+                                <div className="flex items-center">
+                                    <div className="bg-red-500 w-2 h-8 rounded-full mr-3"></div>
+                                    <h2 className="text-xl font-semibold text-gray-700">Compras Pendentes</h2>
+                                </div>
+                                <span className="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
+                                    {compras.length} {compras.length === 1 ? 'item' : 'itens'}
+                                </span>
+                            </div>
 
-                    <button onClick={handleAddCompra} className="w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600">Adicionar Compra</button>
-                </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fornecedor</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Valor</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Data</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Método</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ação</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200">
+                                        {comprasPaginadas.length === 0 ? (
+                                            <tr>
+                                                <td colSpan="6" className="px-4 py-6 text-center text-gray-500">
+                                                    Nenhuma compra pendente no momento.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            comprasPaginadas.map((compra) => (
+                                                <tr key={compra.id} className="hover:bg-gray-50 transition">
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">{compra.fornecedor}</td>
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600 font-medium">
+                                                        R$ {parseFloat(compra.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2})}
+                                                    </td>
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-700">
+                                                        {new Date(compra.data_pagamento).toLocaleDateString('pt-BR')}
+                                                    </td>
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-700 capitalize">
+                                                        {compra.metodo_pagamento}
+                                                    </td>
+                                                    <td className="px-4 py-3 whitespace-nowrap">
+                                                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">
+                                                            Pendente
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 whitespace-nowrap">
+                                                        <button
+                                                            onClick={() => handleUpdateStatus(compra.id)}
+                                                            className="flex items-center gap-1 bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700 transition text-sm font-medium shadow hover:shadow-md"
+                                                        >
+                                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                                            </svg>
+                                                            Marcar como Pago
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
 
-                {/* Tabela de Compras */}
-                <div className="mt-8 w-full max-w-2xl">
-                    <h2 className="text-xl font-semibold mb-4">Compras Registradas</h2>
-                    <table className="w-full bg-white shadow-md rounded-lg overflow-hidden">
-                        <thead className="bg-gray-200">
-                            <tr>
-                                <th className="p-2">Fornecedor</th>
-                                <th className="p-2">Valor</th>
-                                <th className="p-2">Data Pagamento</th>
-                                <th className="p-2">Método</th>
-                                <th className="p-2">Status</th>
-                                <th className="p-2">Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {comprasPaginadas.length === 0 ? (
-                                <tr>
-                                    <td colSpan="6" className="text-center p-4 text-gray-500">
-                                        Nenhuma compra registrada.
-                                    </td>
-                                </tr>
-                            ) : (
-                                comprasPaginadas.map((compra) => (
-                                    <tr key={compra.id} className="border-t">
-                                        <td className="p-2">{compra.fornecedor}</td>
-                                        <td className="p-2">R$ {compra.valor}</td>
-                                        <td className="p-2">{compra.data_pagamento}</td>
-                                        <td className="p-2">{compra.metodo_pagamento}</td>
-                                        <td className="p-2">
-                                            <span className={`px-2 py-1 rounded text-white ${compra.status === "pago" ? "bg-green-500" : "bg-red-500"}`}>
-                                                {compra.status}
-                                            </span>
-                                        </td>
-                                        <td className="p-2">
-                                            <select 
-                                                className="p-1 border rounded"
-                                                value={compra.status}
-                                                onChange={(e) => handleUpdateStatus(compra.id, e.target.value)}
+                            {/* Paginação */}
+                            {totalPaginas > 1 && (
+                                <div className="flex justify-center mt-6">
+                                    <nav className="inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+                                        <button
+                                            onClick={() => setPaginaAtual(p => Math.max(1, p - 1))}
+                                            disabled={paginaAtual === 1}
+                                            className="px-3 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            &larr;
+                                        </button>
+                                        
+                                        {[...Array(totalPaginas)].map((_, index) => (
+                                            <button
+                                                key={index}
+                                                className={`px-4 py-2 border border-gray-300 text-sm font-medium ${
+                                                    paginaAtual === index + 1 
+                                                        ? "bg-blue-600 text-white border-blue-600" 
+                                                        : "bg-white text-gray-700 hover:bg-gray-50"
+                                                }`}
+                                                onClick={() => setPaginaAtual(index + 1)}
                                             >
-                                                <option value="pendente">Pendente</option>
-                                                <option value="pago">Pago</option>
-                                            </select>
-                                        </td>
-                                    </tr>
-                                ))
+                                                {index + 1}
+                                            </button>
+                                        ))}
+                                        
+                                        <button
+                                            onClick={() => setPaginaAtual(p => Math.min(totalPaginas, p + 1))}
+                                            disabled={paginaAtual === totalPaginas}
+                                            className="px-3 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            &rarr;
+                                        </button>
+                                    </nav>
+                                </div>
                             )}
-                        </tbody>
-                    </table>
-
-                    {/* Paginação */}
-                    <div className="flex justify-center mt-4 space-x-2">
-                        {[...Array(totalPaginas)].map((_, index) => (
-                            <button
-                                key={index}
-                                className={`px-3 py-1 rounded ${paginaAtual === index + 1 ? "bg-blue-500 text-white" : "bg-gray-300 text-gray-700"}`}
-                                onClick={() => setPaginaAtual(index + 1)}
-                            >
-                                {index + 1}
-                            </button>
-                        ))}
+                        </div>
                     </div>
                 </div>
             </div>

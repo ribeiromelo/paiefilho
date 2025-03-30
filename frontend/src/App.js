@@ -23,7 +23,7 @@ function App() {
                     <Route path="/estoque" element={<Estoque />} />
                     <Route path="/financeiro" element={<Financeiro />} />
                     <Route path="/credito" element={<Credito />} />
-                    <Route path="/compras" element={<Compras />} /> {/* Nova rota */}
+                    <Route path="/compras" element={<Compras />} />
                 </Route>
 
                 {/* Redireciona rota raiz para Login */}

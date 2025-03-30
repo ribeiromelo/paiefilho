@@ -31,8 +31,6 @@ DEBUG = False
 
 ALLOWED_HOSTS = [
     "painel-backend-production.up.railway.app",
-    "127.0.0.1",
-    "localhost"
 ]
 
 PORT = os.environ.get("PORT", "8000")
@@ -126,7 +124,7 @@ REST_FRAMEWORK = {
 }
 
 # CORS Settings
-CORS_ALLOW_ALL_ORIGINS = True  # ⚠️ Apenas para testes, remova em produção
+CORS_ALLOW_ALL_ORIGINS = False  # ⚠️ Apenas para testes, remova em produção
 
 CORS_ALLOWED_ORIGINS = [
     "https://painel-frontend.vercel.app",  # Permitir chamadas do frontend no Vercel
