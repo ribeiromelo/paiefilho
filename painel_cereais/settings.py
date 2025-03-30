@@ -127,7 +127,8 @@ REST_FRAMEWORK = {
 CORS_ALLOW_ALL_ORIGINS = False  # ⚠️ Apenas para testes, remova em produção
 
 CORS_ALLOWED_ORIGINS = [
-    "https://painel-frontend.vercel.app",  # Permitir chamadas do frontend no Vercel
+    "https://painel-frontend.vercel.app",
+    "http://localhost:3000",
 ]
 
 CSRF_TRUSTED_ORIGINS = [
