@@ -8,7 +8,7 @@ import Feiras from "./pages/Feiras";
 import Estoque from "./pages/Estoque";
 import Financeiro from "./pages/Financeiro";
 import Credito from "./pages/Credito";
-
+import NotaAvulsa from "./pages/NotaAvulsa"; // ✅ Nova página importada
 
 function App() {
     return (
@@ -24,6 +24,7 @@ function App() {
                     <Route path="/financeiro" element={<Financeiro />} />
                     <Route path="/credito" element={<Credito />} />
                     <Route path="/compras" element={<Compras />} />
+                    <Route path="/nota-avulsa" element={<NotaAvulsa />} /> {/* ✅ Rota protegida da Nota */}
                 </Route>
 
                 {/* Redireciona rota raiz para Login */}

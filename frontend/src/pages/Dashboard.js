@@ -104,7 +104,20 @@ const Dashboard = () => {
         <Layout>
             <div className="min-h-screen bg-gray-50 p-6">
                 <div className="max-w-7xl mx-auto">
-                    <h1 className="text-3xl font-bold text-gray-800 mb-8">Dashboard</h1>
+                <div className="flex justify-between items-center mb-8">
+  <h1 className="text-3xl font-bold text-gray-800">Dashboard</h1>
+  <a
+    href="/nota-avulsa"
+    target="_self"
+    rel="noopener noreferrer"
+    className="inline-flex items-center bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition text-sm font-medium shadow hover:shadow-md"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v14z" />
+    </svg>
+    Emitir Nota de Cliente
+  </a>
+</div>
 
                     {loading ? (
                         <div className="flex justify-center items-center h-64">
